@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RailPulse · Train Delay Predictor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#EEF1F6; --card:#FFFFFF; --ink:#16233B; --muted:#5F6B82; --line:#D6DCE8;
+    --navy:#0E1B33; --navy2:#17284A; --amber:#FFB020; --green:#2FBF71; --red:#F0524F;
+    --brand:#1F4FD8;
+    --display:'Barlow Condensed','Arial Narrow',sans-serif;
+    --body:'IBM Plex Sans','Segoe UI',system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0}
+  body{font-family:var(--body);background:var(--paper);color:var(--ink);min-height:100vh;line-height:1.5}
+  header{background:var(--navy);color:#fff;padding:18px 24px}
+  .bar{max-width:1080px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:16px}
+  .logo{display:flex;align-items:center;gap:10px;font-family:var(--display);font-size:26px;font-weight:700;letter-spacing:.5px}
+  .logo svg{width:30px;height:30px}
+  .tag{font-size:13px;color:#9FB0D3}
+  main{max-width:1080px;margin:0 auto;padding:36px 24px 56px}
+  h1{font-family:var(--display);font-weight:700;font-size:clamp(34px,5vw,52px);line-height:1.05;letter-spacing:.2px}
+  .lead{color:var(--muted);max-width:56ch;margin:10px 0 28px}
+  .grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:24px;align-items:start}
+  @media(max-width:860px){.grid{grid-template-columns:1fr}}
+
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:24px}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  label{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
+  input{width:100%;font:inherit;font-size:16px;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);transition:border-color .15s,box-shadow .15s}
+  input:hover{border-color:#B7C0D3}
+  input:focus-visible,button:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(31,79,216,.3);border-color:var(--brand)}
+  .field{margin-bottom:16px}
+  .hint{font-size:12px;color:var(--muted);margin-top:4px}
+
+  .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .seg button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 6px;font:inherit;font-size:14px;font-weight:500;color:var(--muted);background:#fff;border:1px solid var(--line);border-radius:8px;cursor:pointer;transition:all .15s}
+  .seg button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .seg button:hover{border-color:#B7C0D3}
+  .seg button[aria-pressed="true"]{background:var(--navy);border-color:var(--navy);color:#fff}
+
+  .go{width:100%;margin-top:6px;padding:14px;font:inherit;font-size:16px;font-weight:600;color:#fff;background:var(--brand);border:0;border-radius:10px;cursor:pointer;transition:transform .1s,background .15s}
+  .go:hover{background:#1941B3}
+  .go:active{transform:scale(.985)}
+  .go[disabled]{opacity:.7;cursor:progress}
+  .err{display:none;margin-top:12px;padding:10px 12px;border-radius:8px;background:#FDECEC;color:#9B2C2A;font-size:14px}
+  .err.show{display:block}
+
+  /* Departure board */
+  .board{background:var(--navy);color:#fff;border-radius:14px;padding:24px;position:relative;overflow:hidden}
+  .board h2{font-family:var(--display);font-weight:600;font-size:18px;color:#9FB0D3;letter-spacing:.4px}
+  .trip{font-size:14px;color:#C8D3EC;margin-top:2px;min-height:21px}
+  .flaps{display:flex;align-items:flex-end;gap:8px;margin:18px 0 6px}
+  .flap{width:64px;height:88px;border-radius:8px;background:var(--navy2);display:grid;place-items:center;font-family:var(--display);font-weight:700;font-size:76px;line-height:1;color:var(--amber);position:relative;box-shadow:inset 0 -2px 0 rgba(0,0,0,.25)}
+  .flap::after{content:"";position:absolute;left:0;right:0;top:50%;height:2px;background:var(--navy)}
+  .unit{font-family:var(--display);font-size:28px;font-weight:600;color:#C8D3EC;padding-bottom:10px;margin-left:4px}
+  .status{display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:15px;padding:6px 12px;border-radius:99px;background:rgba(255,255,255,.08)}
+  .dot{width:10px;height:10px;border-radius:50%;background:#6A7A9C}
+  .status.ok .dot{background:var(--green)} .status.mid .dot{background:var(--amber)} .status.bad .dot{background:var(--red)}
+  .idle{color:#8396BC;font-size:14px;margin-top:10px}
+
+  /* Track */
+  .track{margin-top:30px;padding-top:8px}
+  .rail{position:relative;height:36px}
+  .rail::before{content:"";position:absolute;left:0;right:0;top:17px;height:4px;border-radius:2px;background:#2A3C63}
+  .fill{position:absolute;left:0;top:17px;height:4px;border-radius:2px;background:var(--amber);width:0;transition:width .7s cubic-bezier(.3,.7,.2,1)}
+  .stations{position:absolute;inset:0;display:flex;justify-content:space-between;align-items:center}
+  .stations i{width:8px;height:8px;border-radius:50%;background:#3A4E7C;display:block}
+  .stations i.past{background:var(--amber)}
+  .train{position:absolute;top:5px;left:0;width:26px;height:26px;margin-left:-13px;border-radius:50%;background:#fff;display:grid;place-items:center;transition:left .7s cubic-bezier(.3,.7,.2,1);box-shadow:0 0 0 5px rgba(255,176,32,.3)}
+  .train svg{width:14px;height:14px;fill:var(--navy)}
+  .ends{display:flex;justify-content:space-between;font-size:12px;color:#8396BC;margin-top:2px}
+
+  @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+  footer{max-width:1080px;margin:0 auto;padding:0 24px 32px;font-size:13px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="logo">
+      <svg viewBox="0 0 32 32" fill="none" stroke="#FFB020" stroke-width="2.4" stroke-linecap="round"><path d="M2 17h6l4-9 6 17 4-8h8"/></svg>
+      RailPulse
+    </div>
+    <span class="tag">ML-powered delay forecasts for Indian trains</span>
+  </div>
+</header>
+
+<main>
+  <h1>Will your train run late?</h1>
+  <p class="lead">Enter your train, the stop you care about and the weather. The model estimates the delay in minutes at that stop.</p>
+
+  <div class="grid">
+    <form class="panel" id="form" novalidate>
+      <div class="field">
+        <label for="train">Train number</label>
+        <input id="train" type="number" inputmode="numeric" value="12951" required>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="seq">Your stop number</label>
+          <input id="seq" type="number" min="1" value="3" required>
+        </div>
+        <div class="field">
+          <label for="n">Total stops on route</label>
+          <input id="n" type="number" min="2" value="10" required>
+        </div>
+      </div>
+      <div class="field">
+        <label for="date">Journey date</label>
+        <input id="date" type="date" required>
+      </div>
+      <div class="field">
+        <label id="wl">Weather</label>
+        <div class="seg" role="group" aria-labelledby="wl">
+          <button type="button" data-w="Clear" aria-pressed="true">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/></svg>Clear</button>
+          <button type="button" data-w="Foggy" aria-pressed="false">
+            <svg viewBox="0 0 24 24"><path d="M6 10a6 6 0 0 1 11.5-1.5A4 4 0 0 1 17 16H7a3.5 3.5 0 0 1-1-6z"/><path d="M4 20h16"/></svg>Foggy</button>
+          <button type="button" data-w="Rainy" aria-pressed="false">
+            <svg viewBox="0 0 24 24"><path d="M6 13a6 6 0 0 1 11.5-1.5A4 4 0 0 1 17 18"/><path d="M8 16l-1 4M12 16l-1 4M16 16l-1 4"/></svg>Rainy</button>
+        </div>
+      </div>
+      <button class="go" id="go" type="submit">Predict delay</button>
+      <div class="err" id="err" role="alert"></div>
+    </form>
+
+    <section class="board" aria-live="polite">
+      <h2>Expected delay</h2>
+      <p class="trip" id="trip">Waiting for a prediction</p>
+      <div class="flaps" id="flaps">
+        <div class="flap">–</div><div class="flap">–</div>
+        <span class="unit">min</span>
+      </div>
+      <div class="status" id="status"><span class="dot"></span><span id="stext">No result yet</span></div>
+      <p class="idle" id="idle">Fill in the details and press Predict delay.</p>
+
+      <div class="track">
+        <div class="rail">
+          <div class="fill" id="fill"></div>
+          <div class="stations" id="stations"></div>
+          <div class="train" id="train-dot"><svg viewBox="0 0 24 24"><path d="M12 2c-4 0-7 1-7 5v8a3 3 0 0 0 3 3l-2 3h2l1.5-2h5L16 21h2l-2-3a3 3 0 0 0 3-3V7c0-4-3-5-7-5zm-4 5h8v4H8V7z"/></svg></div>
+        </div>
+        <div class="ends"><span>Start</span><span id="posLabel">Stop 3 of 10</span><span>End</span></div>
+      </div>
+    </section>
+  </div>
+</main>
+<footer>Built with FastAPI and scikit-learn. Predictions are estimates from a model trained on synthetic data.</footer>
+
+<script>
+const $ = s => document.querySelector(s);
+let weather = 'Clear';
+
+// Default date = today
+$('#date').value = new Date().toISOString().slice(0, 10);
+
+// Weather buttons
+document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-pressed', 'false'));
+  b.setAttribute('aria-pressed', 'true');
+  weather = b.dataset.w;
+}));
+
+// Live route track: moves as the user edits stop numbers
+function drawTrack() {
+  const seq = +$('#seq').value, n = +$('#n').value;
+  if (!(n >= 2) || !(seq >= 1) || seq > n) return;
+  const pct = (seq - 1) / (n - 1) * 100;
+  const dots = Math.min(n, 30);
+  $('#stations').innerHTML = Array.from({length: dots}, (_, i) =>
+    `<i class="${i / (dots - 1) * 100 <= pct + .01 ? 'past' : ''}"></i>`).join('');
+  $('#fill').style.width = pct + '%';
+  $('#train-dot').style.left = pct + '%';
+  $('#posLabel').textContent = `Stop ${seq} of ${n}`;
+}
+['#seq', '#n'].forEach(id => $(id).addEventListener('input', drawTrack));
+drawTrack();
+
+// Show the delay as flap digits (counts up)
+function showDelay(min) {
+  const target = Math.round(min);
+  const start = performance.now(), dur = 900;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function frame(t) {
+    const p = reduce ? 1 : Math.min((t - start) / dur, 1);
+    const v = Math.round(target * (1 - Math.pow(1 - p, 3)));
+    const s = String(v).padStart(2, '0');
+    $('#flaps').innerHTML = [...s].map(c => `<div class="flap">${c}</div>`).join('') + '<span class="unit">min</span>';
+    if (p < 1) requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+function setStatus(min) {
+  const el = $('#status');
+  el.className = 'status ' + (min < 1 ? 'ok' : min < 15 ? 'ok' : min < 45 ? 'mid' : 'bad');
+  $('#stext').textContent = min < 1 ? 'Expected on time'
+    : min < 15 ? 'Minor delay' : min < 45 ? 'Moderate delay' : 'Significant delay';
+}
+
+function showError(msg) { const e = $('#err'); e.textContent = msg; e.classList.add('show'); }
+
+$('#form').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('#err').classList.remove('show');
+
+  const body = {
+    train_number: +$('#train').value,
+    stop_seq: +$('#seq').value,
+    n_stops: +$('#n').value,
+    journey_date: $('#date').value,
+    weather
+  };
+  if (!body.train_number || !body.stop_seq || !body.n_stops || !body.journey_date)
+    return showError('Please fill in every field.');
+  if (body.stop_seq > body.n_stops)
+    return showError('Your stop number cannot be higher than the total number of stops.');
+
+  const btn = $('#go');
+  btn.disabled = true; btn.textContent = 'Predicting…';
+  try {
+    const res = await fetch('/predict', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body)
+    });
+    if (!res.ok) throw new Error('Server returned ' + res.status);
+    const data = await res.json();
+    const d = data.predicted_delay_min;
+
+    showDelay(d);
+    setStatus(d);
+    $('#idle').style.display = 'none';
+    const day = new Date(body.journey_date + 'T00:00').toLocaleDateString('en-IN', {weekday: 'short', day: 'numeric', month: 'short'});
+    $('#trip').textContent = `Train ${body.train_number} · stop ${body.stop_seq} of ${body.n_stops} · ${weather} · ${day}`;
+    drawTrack();
+  } catch (err) {
+    showError('Could not get a prediction. Make sure the server is running (uvicorn app:app --reload) and open this page from http://127.0.0.1:8000.');
+  } finally {
+    btn.disabled = false; btn.textContent = 'Predict delay';
+  }
+});
+</script>
+</body>
+</html>
